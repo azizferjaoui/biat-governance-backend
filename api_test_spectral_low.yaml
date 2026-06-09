@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Paiements
+  version: 1.0.0
+paths:
+  /GetPaiements:
+    get:
+      responses:
+        '200':
+          description: OK
+  /CreatePaiement:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                Amount:
+                  type: number
+                AccountID:
+                  type: string
+                TransactionType:
+                  type: string
+      responses:
+        '200':
+          description: OK
+  /DeletePaiement/{Id}:
+    delete:
+      parameters:
+        - name: Id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: OK

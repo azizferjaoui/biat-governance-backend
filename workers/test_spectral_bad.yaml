@@ -1,0 +1,28 @@
+# Spec intentionnellement invalide pour tester Spectral
+openapi: 3.0.0
+info:
+  title: API Test BIAT
+  version: "2"
+paths:
+  /getToken:
+    post:
+      summary: x
+      responses:
+        '200':
+          description: OK
+  /auth/RefreshToken:
+    post:
+      summary: Refresh
+      responses:
+        '200':
+          description: OK
+components:
+  securitySchemes:
+    BasicAuth:
+      type: http
+      scheme: basic
+securitySchemes:
+  OAuth2:
+    type: oauth2
+security:
+  - BasicAuth: []

@@ -1,0 +1,280 @@
+extends:
+  - spectral:oas
+
+rules:
+
+  # ═══════════════════════════════════════════════════════════════
+  # CATÉGORIE 1 — STRUCTURE (severity: error — bloquant)
+  # ═══════════════════════════════════════════════════════════════
+
+  biat-operation-id:
+    description: "[STRUCTURE] Chaque opération doit avoir un operationId unique"
+    message: "operationId manquant sur {{path}}"
+    severity: error
+    given: "$.paths[*][get,post,put,delete,patch,options,head]"
+    then:
+      field: operationId
+      function: truthy
+
+  biat-operation-tags:
+    description: "[STRUCTURE] Chaque opération doit avoir au moins un tag"
+    message: "tags manquants sur {{path}}"
+    severity: error
+    given: "$.paths[*][get,post,put,delete,patch]"
+    then:
+      field: tags
+      function: truthy
+
+  biat-info-contact:
+    description: "[STRUCTURE] info.contact est obligatoire"
+    message: "info.contact manquant — indiquer le responsable de l'API"
+    severity: error
+    given: "$.info"
+    then:
+      field: contact
+      function: truthy
+
+  biat-info-contact-email:
+    description: "[STRUCTURE] info.contact.email est obligatoire"
+    severity: error
+    given: "$.info.contact"
+    then:
+      field: email
+      function: truthy
+
+  # FIX : biat-components-schemas → hint (pas warn) — schemas inline valides en OpenAPI 3.0
+  biat-components-schemas:
+    description: "[STRUCTURE] Recommandation — définir les schemas dans components/schemas"
+    severity: hint
+    given: "$.paths[*][*].requestBody.content[*].schema"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          properties:
+            $ref:
+              type: string
+
+  # ═══════════════════════════════════════════════════════════════
+  # CATÉGORIE 2 — NAMING (severity: warn)
+  # ═══════════════════════════════════════════════════════════════
+
+  biat-path-kebab-case:
+    description: "[NAMING] Les paths doivent être en kebab-case minuscule"
+    message: "Path {{path}} contient des majuscules ou underscores — utiliser kebab-case"
+    severity: warn
+    given: "$.paths"
+    then:
+      function: pattern
+      functionOptions:
+        # FIX : regex amélioré — accepte path params {param-name} et sous-paths
+        match: "^(\\/[a-z0-9][a-z0-9\\-]*(\\/\\{[a-z][a-zA-Z0-9\\-]*\\})?)*\\/?$"
+
+  biat-path-no-verbs:
+    description: "[NAMING] Les paths ne doivent pas contenir de verbes d'action"
+    message: "Path {{path}} contient un verbe — utiliser des noms de ressources"
+    severity: warn
+    given: "$.paths"
+    then:
+      function: pattern
+      functionOptions:
+        # FIX : ajout verbes français + camelCase complet
+        notMatch: "\\/(get|post|put|delete|update|create|fetch|retrieve|remove|add|list|find|search|recuperer|creer|supprimer|modifier|ajouter|lister|chercher|obtenir)[A-Z\\/]"
+
+  biat-operation-summary:
+    description: "[NAMING] Chaque opération doit avoir un summary court"
+    message: "summary manquant sur {{path}}"
+    severity: warn
+    given: "$.paths[*][get,post,put,delete,patch]"
+    then:
+      field: summary
+      function: truthy
+
+  # ═══════════════════════════════════════════════════════════════
+  # CATÉGORIE 3 — MISSING FIELDS (severity: warn)
+  # ═══════════════════════════════════════════════════════════════
+
+  biat-operation-description:
+    description: "[MISSING] Chaque opération doit avoir une description"
+    message: "description manquante sur {{path}}"
+    severity: warn
+    given: "$.paths[*][get,post,put,delete,patch]"
+    then:
+      field: description
+      function: truthy
+
+  biat-parameter-description:
+    description: "[MISSING] Chaque paramètre query doit avoir une description"
+    message: "description manquante sur le paramètre {{path}}"
+    severity: warn
+    # FIX : seulement les paramètres query (pas path — souvent autogénérés)
+    given: "$.paths[*][get,post,put,delete,patch].parameters[?(@.in=='query')]"
+    then:
+      field: description
+      function: truthy
+
+  biat-tags-root:
+    description: "[MISSING] Les tags doivent être définis au niveau racine"
+    message: "section tags manquante au niveau racine"
+    severity: warn
+    given: "$"
+    then:
+      field: tags
+      function: truthy
+
+  biat-info-description:
+    description: "[MISSING] info.description est recommandée"
+    severity: warn
+    given: "$.info"
+    then:
+      field: description
+      function: truthy
+
+  # ═══════════════════════════════════════════════════════════════
+  # CATÉGORIE 4 — NON-STANDARD PATTERNS (severity: error)
+  # Microsoft REST Guidelines
+  # ═══════════════════════════════════════════════════════════════
+
+  biat-response-400:
+    description: "[MS REST] POST/PUT/PATCH doivent définir une réponse 400"
+    message: "Réponse 400 manquante sur {{path}} — requise par Microsoft REST guidelines"
+    severity: error
+    given: "$.paths[*][post,put,patch].responses"
+    then:
+      field: "400"
+      function: truthy
+
+  biat-response-401:
+    description: "[MS REST] Toutes les opérations sécurisées doivent définir 401"
+    message: "Réponse 401 manquante sur {{path}}"
+    severity: error
+    given: "$.paths[*][get,post,put,delete,patch].responses"
+    then:
+      field: "401"
+      function: truthy
+
+  biat-response-403:
+    description: "[MS REST] Toutes les opérations doivent définir 403 Forbidden"
+    message: "Réponse 403 manquante sur {{path}} — requise par Microsoft REST guidelines"
+    severity: error
+    given: "$.paths[*][get,post,put,delete,patch].responses"
+    then:
+      field: "403"
+      function: truthy
+
+  # FIX : biat-response-404-path → seulement les paths avec paramètre {id}
+  biat-response-404-path:
+    description: "[MS REST] GET/DELETE avec path param doivent définir 404"
+    message: "Réponse 404 manquante sur {{path}} — requis quand path param présent"
+    severity: warn
+    given: "$.paths[*~'\\{'].get.responses"
+    then:
+      field: "404"
+      function: truthy
+
+  # FIX : renommé pour clarté — vérifie 200 sur GET
+  biat-response-200-get:
+    description: "[MS REST] GET doit retourner 200"
+    message: "Réponse 200 manquante sur GET {{path}}"
+    severity: error
+    given: "$.paths[*][get].responses"
+    then:
+      field: "200"
+      function: truthy
+
+  # FIX : biat-post-201 → severity error (création = 201 obligatoire BIAT)
+  biat-post-201:
+    description: "[MS REST] POST de création doit retourner 201"
+    message: "Réponse 201 manquante sur POST {{path}} — obligatoire pour les créations BIAT"
+    severity: error
+    given: "$.paths[*][post].responses"
+    then:
+      field: "201"
+      function: truthy
+
+  # ═══════════════════════════════════════════════════════════════
+  # CATÉGORIE 5 — BIAT / WSO2 (severity: error — bloquant)
+  # ═══════════════════════════════════════════════════════════════
+
+  biat-servers-present:
+    description: "[BIAT] La section servers doit être définie"
+    message: "servers manquant — URL de l'API BIAT requise"
+    severity: error
+    given: "$"
+    then:
+      field: servers
+      function: truthy
+
+  biat-servers-https:
+    description: "[BIAT] Le serveur principal doit utiliser HTTPS"
+    message: "URL HTTP détectée — HTTPS obligatoire pour les APIs BIAT/WSO2"
+    severity: error
+    given: "$.servers[0].url"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^https://"
+
+  biat-security-global:
+    description: "[BIAT] La section security doit être définie au niveau racine"
+    message: "security global manquant — requis pour WSO2 API Manager"
+    severity: error
+    given: "$"
+    then:
+      field: security
+      function: truthy
+
+  biat-oauth2-flow:
+    description: "[BIAT] OAuth2 doit utiliser uniquement authorizationCode"
+    message: "Flow authorizationCode manquant — seul flow autorisé par BIAT/WSO2"
+    severity: error
+    given: "$.components.securitySchemes[*].flows"
+    then:
+      field: authorizationCode
+      function: truthy
+
+  biat-oauth2-urls-https:
+    description: "[BIAT] Les URLs OAuth2 doivent utiliser HTTPS"
+    severity: error
+    given: "$.components.securitySchemes[*].flows.authorizationCode"
+    then:
+      - field: authorizationUrl
+        function: pattern
+        functionOptions:
+          match: "^https://"
+      - field: tokenUrl
+        function: pattern
+        functionOptions:
+          match: "^https://"
+
+  # FIX : biat-operation-security → severity error (critique WSO2)
+  biat-operation-security:
+    description: "[BIAT] Chaque opération doit définir son scope de sécurité"
+    message: "security manquant sur {{path}} — scope OAuth2 requis par WSO2"
+    severity: error
+    given: "$.paths[*][get,post,put,delete,patch]"
+    then:
+      field: security
+      function: truthy
+
+  # ═══════════════════════════════════════════════════════════════
+  # DÉSACTIVATION règles OWASP trop verbeuses
+  # (gérées par OPA + MoE Council)
+  # ═══════════════════════════════════════════════════════════════
+  owasp:api8:2019-define-cors-origin:               off
+  owasp:api3:2019-define-error-responses-500:       off
+  owasp:api4:2019-rate-limit:                       off
+  owasp:api4:2019-rate-limit-retry-after:           off
+  owasp:api4:2019-rate-limit-responses-429:         off
+  owasp:api3:2019-define-error-validation:          off
+  owasp:api2:2019-jwt-best-practices:               off
+  owasp:api9:2019-inventory-access:                 off
+  owasp:api9:2019-inventory-environment:            off
+  owasp:api6:2019-no-additionalProperties:          off
+  owasp:api6:2019-constrained-additionalProperties: off
+  owasp:api3:2019-define-error-responses-401:       off
+
+  # Garder uniquement OWASP critique
+  owasp:api2:2019-no-http-basic:         error
+  owasp:api2:2019-no-api-keys-in-url:    error
+  owasp:api2:2019-auth-insecure-schemes: error

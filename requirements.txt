@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pika
+python-keycloak
+python-gitlab
+pydantic
+sentence-transformers
+qdrant-client
+requests
