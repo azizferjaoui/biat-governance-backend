@@ -705,3 +705,131 @@ async def get_active_model():
     except:
         pass
     return {"model": "openai/gpt-oss-120b", "auto_selected": False}
+
+
+@router.post("/recorrect/{audit_id}", summary="Recorriger le YAML avec les violations Schemathesis")
+async def recorrect_yaml(audit_id: int):
+    """
+    Renvoie le YAML corrigé au MoE en injectant les violations
+    Schemathesis comme contexte pour une correction plus précise.
+    """
+    import psycopg2, json, requests as _req
+    from psycopg2.extras import RealDictCursor
+
+    GROQ_API_KEY = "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"
+    GROQ_BASE    = "https://api.groq.com/openai/v1"
+
+    try:
+        conn = psycopg2.connect(
+            dbname="governance_db", user="admin",
+            password="password", host="localhost", port="5432"
+        )
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT * FROM audit_results WHERE id = %s", (audit_id,))
+        audit = cur.fetchone()
+        cur.close(); conn.close()
+
+        if not audit:
+            return {"error": "Audit non trouvé"}
+
+        ai = audit.get("ai_analysis") or {}
+        if isinstance(ai, str):
+            try: ai = json.loads(ai)
+            except: ai = {}
+
+        corrected_yaml = ai.get("corrected_yaml", "")
+        testing        = ai.get("testing_pipeline", {}) or {}
+        failures       = testing.get("summary", {}).get("all_failures", []) or []
+
+        if not corrected_yaml:
+            return {"error": "Pas de YAML corrigé disponible"}
+
+        # Construire le contexte des violations
+        violations_text = ""
+        if failures:
+            violations_text = "\n\nVIOLATIONS SCHEMATHESIS DÉTECTÉES (à corriger) :\n"
+            for f in failures[:10]:
+                ep  = f.get("endpoint") or f.get("schema", "?")
+                msg = f.get("message", "")
+                violations_text += f"- {ep} : {msg}\n"
+
+        prompt = f"""Tu es un expert API bancaire BIAT.
+Le YAML suivant a été corrigé mais des violations Schemathesis subsistent.
+Corrige UNIQUEMENT ces violations en ajoutant les contraintes manquantes.
+Retourne UNIQUEMENT le YAML complet corrigé, rien d'autre.
+{violations_text}
+
+YAML à améliorer :
+{corrected_yaml}
+
+Instructions :
+- Ajouter maxLength sur toutes les propriétés string (ex: maxLength: 255)
+- Ajouter minimum: 0 et maximum approprié sur tous les numbers/integers
+- Ne pas modifier la structure existante
+- Retourner le YAML complet"""
+
+        # Appeler Groq
+        import os
+        config_path = os.path.join(os.path.dirname(__file__), "llm_config.json")
+        model = "openai/gpt-oss-120b"
+        try:
+            with open(config_path) as f:
+                model = json.load(f).get("active_model", model)
+        except: pass
+
+        r = _req.post(
+            f"{GROQ_BASE}/chat/completions",
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}",
+                     "Content-Type": "application/json"},
+            json={"model": model, "messages": [{"role":"user","content":prompt}],
+                  "max_tokens": 2000, "temperature": 0.1},
+            timeout=30
+        )
+
+        if r.status_code != 200:
+            return {"error": f"Groq error: {r.status_code}"}
+
+        new_yaml = r.json()["choices"][0]["message"]["content"]
+
+        # Nettoyer le YAML
+        if "```yaml" in new_yaml:
+            new_yaml = new_yaml.split("```yaml")[1].split("```")[0].strip()
+        elif "```" in new_yaml:
+            new_yaml = new_yaml.split("```")[1].split("```")[0].strip()
+
+        # Relancer les tests sur le nouveau YAML
+        import sys, os
+        sys.path.insert(0, os.path.dirname(__file__))
+        from testing_engine import run_test_pipeline
+        test_result = run_test_pipeline(new_yaml, f"recorrected_#{audit_id}")
+
+        # Sauvegarder en DB
+        conn = psycopg2.connect(
+            dbname="governance_db", user="admin",
+            password="password", host="localhost", port="5432"
+        )
+        cur = conn.cursor()
+        ai["corrected_yaml"]    = new_yaml
+        ai["testing_pipeline"]  = test_result.get("testing_pipeline")
+        ai["recorrected"]       = True
+        ai["recorrect_cycles"]  = ai.get("recorrect_cycles", 0) + 1
+        cur.execute(
+            "UPDATE audit_results SET ai_analysis = %s WHERE id = %s",
+            (json.dumps(ai), audit_id)
+        )
+        conn.commit(); cur.close(); conn.close()
+
+        tp = test_result.get("testing_pipeline", {})
+        return {
+            "status"    : "recorrected",
+            "audit_id"  : audit_id,
+            "model"     : model,
+            "violations_fixed": len(failures),
+            "new_yaml"  : new_yaml,
+            "testing"   : tp,
+            "tests_passed": tp.get("status") == "TESTS_PASSED",
+            "pass_rate" : tp.get("summary", {}).get("pass_rate", 0),
+        }
+
+    except Exception as e:
+        return {"error": str(e)}

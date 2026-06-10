@@ -62,7 +62,7 @@ def _close_jira_on_approve(api_id: int, wso2_result: dict) -> dict:
 
     JIRA_BASE  = "https://ferjaouiaziz.atlassian.net"
     JIRA_EMAIL = "ferjaouiaziz@gmail.com"
-    JIRA_TOKEN = "ATATT3xFfGF0y8Et3oD9zhQeGL2a97ScO1NRk7_GkwfQwGgSs-0A9gesotICg6_j_xZOfu-Xdv72BeHUw6yem5FFE3s1j7_pELoA3-ssbXe4DQbvgb1m9XJ9qE0irAStcqDNOvL1mTwDU3tQc70YnffokJIXbFRUhDcKyX7CHZ_NMG4TF9K3z8o=B31DCA6C"
+    JIRA_TOKEN = "ATATT3xFfGF0vT40vadnc2qJK4QisVuV8rRMsy__kjKqjJPVf2Ih_gf7ZNn6sU5LQoI7uY_SZoHq-ucqrWi-s--qEPJFyXs3g8xcBp3yHWmAinF7b8vXvG2v7HvfJy_mle_ZecnIqmqpKCehPOxiYzy2HLqoar8RgMw-ypa0oMaPFPUEJtmznqU=521E19FC"
 
     try:
         conn = _pg.connect(dbname="governance_db", user="admin",
