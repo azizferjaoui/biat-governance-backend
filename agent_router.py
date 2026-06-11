@@ -20,7 +20,7 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 # ── Jira config ────────────────────────────────────────────────────────────
 JIRA_BASE  = os.getenv("JIRA_BASE_URL", "https://ferjaouiaziz.atlassian.net")   # https://ton-org.atlassian.net
 JIRA_EMAIL = os.getenv("JIRA_EMAIL",    "ferjaouiaziz@gmail.com")   # email@biat.com.tn
-JIRA_TOKEN = os.getenv("JIRA_TOKEN",    "ATATT3xFfGF0lmm5X58EIQPByHwRyv-wePNeMRxZ8ierFV0GWjoyqd3YimYa0gs3Ngm98WbtNWUjqGfGTJ-2nC-PGw-f2Qr2eK_oCc_KvUHQm7q_Mmzqb1dDKY9R7csqrkc9jOCZHj9bizcd9ekwcQIutn2WgOxETToGBFDCMrOm-iwOWP1UDUo=4448E6A0")   # ATATT3xFf...
+JIRA_TOKEN = os.getenv("JIRA_TOKEN",    "ATATT3xFfGF0vT40vadnc2qJK4QisVuV8rRMsy__kjKqjJPVf2Ih_gf7ZNn6sU5LQoI7uY_SZoHq-ucqrWi-s--qEPJFyXs3g8xcBp3yHWmAinF7b8vXvG2v7HvfJy_mle_ZecnIqmqpKCehPOxiYzy2HLqoar8RgMw-ypa0oMaPFPUEJtmznqU=521E19FC")   # ATATT3xFf...
 JIRA_PROJ  = os.getenv("JIRA_PROJECT",  "SCRUM")
 
 # ── n8n webhook config ─────────────────────────────────────────────────────
@@ -241,7 +241,7 @@ async def compare_with_previous(audit_id: int):
     }
 
 
-@router.get("/report/{audit_id}")
+@router.get("/report-text/{audit_id}")
 async def generate_report(audit_id: int):
     audit = get_audit_by_id(audit_id)
     if not audit: return {"response": "Audit introuvable.", "type": "text"}
@@ -830,6 +830,50 @@ Instructions :
             "tests_passed": tp.get("status") == "TESTS_PASSED",
             "pass_rate" : tp.get("summary", {}).get("pass_rate", 0),
         }
+
+    except Exception as e:
+        return {"error": str(e)}
+
+
+# ── Rapport PDF ────────────────────────────────────────────────────────────
+
+@router.get("/report/{audit_id}", summary="Télécharger le rapport PDF d'un audit")
+async def download_pdf_report(audit_id: int):
+    """Génère et retourne un rapport PDF complet pour un audit."""
+    from fastapi.responses import Response
+    import psycopg2, json
+    from psycopg2.extras import RealDictCursor
+
+    try:
+        conn = psycopg2.connect(
+            dbname="governance_db", user="admin",
+            password="password", host="localhost", port="5432"
+        )
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT * FROM audit_results WHERE id = %s", (audit_id,))
+        audit = cur.fetchone()
+        cur.close(); conn.close()
+
+        if not audit:
+            return {"error": "Audit non trouvé"}
+
+        audit_dict = dict(audit)
+        # Parser ai_analysis si c'est une string
+        ai = audit_dict.get('ai_analysis')
+        if isinstance(ai, str):
+            try: audit_dict['ai_analysis'] = json.loads(ai)
+            except: audit_dict['ai_analysis'] = {}
+
+        from pdf_report import generate_audit_pdf
+        pdf_bytes = generate_audit_pdf(audit_dict)
+
+        filename = f"rapport_audit_{audit_id}_{audit_dict.get('spec_id','?').replace('.yaml','').replace(' ','_')}.pdf"
+
+        return Response(
+            content     = pdf_bytes,
+            media_type  = "application/pdf",
+            headers     = {"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
 
     except Exception as e:
         return {"error": str(e)}

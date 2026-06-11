@@ -29,7 +29,7 @@ DB_CONFIG = {
 JIRA_AUTO   = True
 JIRA_BASE   = "https://ferjaouiaziz.atlassian.net"
 JIRA_EMAIL  = "ferjaouiaziz@gmail.com"
-JIRA_TOKEN  = "ATATT3xFfGF0vT40vadnc2qJK4QisVuV8rRMsy__kjKqjJPVf2Ih_gf7ZNn6sU5LQoI7uY_SZoHq-ucqrWi-s--qEPJFyXs3g8xcBp3yHWmAinF7b8vXvG2v7HvfJy_mle_ZecnIqmqpKCehPOxiYzy2HLqoar8RgMw-ypa0oMaPFPUEJtmznqU=521E19FC"
+JIRA_TOKEN  = "ATATT3xFfGF0_4XCaZKk7wPlKa5QW-K1zDONS9hi_ozEss0K-MimmBlOUlTwaQy1IlKxIMP8S_GZtKyftTgVtwP2AOnvebxqA495YtuLPSL5aQZ-vTndOT6fwf0EMcJTeZXuGh_SaM8aCc8Fh-1rk38eAeQw0mPk0LTMFGN-D5Q_mFLBXdgcMZ4=D45D2799"
 JIRA_PROJ   = "SCRUM"
 JIRA_THRESH = 90
 
