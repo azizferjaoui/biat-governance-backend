@@ -7,7 +7,7 @@
 # 2. Crée une nouvelle clé API
 # 3. Colle-la ici
 
-GROQ_API_KEY = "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"
+GROQ_API_KEY = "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"
 
 # ─── MODE ───────────────────────────────
 # True  → Groq API ⚡ (~20s, cloud)

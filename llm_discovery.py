@@ -6,7 +6,7 @@ modèle plus performant est disponible sur Groq.
 import requests, json, time, os, psycopg2, yaml
 from datetime import datetime
 
-GROQ_API_KEY = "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"
+GROQ_API_KEY = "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"
 GROQ_BASE    = "https://api.groq.com/openai/v1"
 
 # Modèles Groq à exclure (embedding, audio, vision only)

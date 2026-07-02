@@ -159,6 +159,16 @@ Pour toute autre question, réponds normalement en texte français."""
 
 # ══ ENDPOINTS ════════════════════════════════════════════════════════════════
 
+
+
+@router.get("/result/{audit_id}", summary="Récupérer un audit par ID")
+async def get_audit_result(audit_id: int):
+    """Retourne les données complètes d'un audit."""
+    audit = get_audit_by_id(audit_id)
+    if not audit:
+        return {"error": "Audit non trouvé"}
+    return audit
+
 @router.post("/chat")
 async def agent_chat(req: ChatRequest):
     messages = [{"role": "system", "content": build_context(req.context, req.audit, req.mode)}]
@@ -716,7 +726,7 @@ async def recorrect_yaml(audit_id: int):
     import psycopg2, json, requests as _req
     from psycopg2.extras import RealDictCursor
 
-    GROQ_API_KEY = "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"
+    GROQ_API_KEY = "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"
     GROQ_BASE    = "https://api.groq.com/openai/v1"
 
     try:
@@ -739,7 +749,20 @@ async def recorrect_yaml(audit_id: int):
 
         corrected_yaml = ai.get("corrected_yaml", "")
         testing        = ai.get("testing_pipeline", {}) or {}
-        failures       = testing.get("summary", {}).get("all_failures", []) or []
+        summary        = testing.get("summary", {}) or {}
+
+        # Chercher les violations dans tous les emplacements possibles
+        failures = (
+            summary.get("all_failures") or
+            testing.get("schemathesis", {}).get("failures") or
+            []
+        )
+
+        # Si pas de failures explicites, construire depuis les données disponibles
+        if not failures and testing.get("schemathesis", {}).get("failed_count", 0) > 0:
+            failures = [{"endpoint": "Schema validation", "message": "Contraintes manquantes détectées par Schemathesis"}]
+
+        print(f" [Recorrect] audit={audit_id} yaml={'OK' if corrected_yaml else 'MANQUANT'} failures={len(failures)}")
 
         if not corrected_yaml:
             return {"error": "Pas de YAML corrigé disponible"}
@@ -777,19 +800,29 @@ Instructions :
                 model = json.load(f).get("active_model", model)
         except: pass
 
-        r = _req.post(
-            f"{GROQ_BASE}/chat/completions",
-            headers={"Authorization": f"Bearer {GROQ_API_KEY}",
-                     "Content-Type": "application/json"},
-            json={"model": model, "messages": [{"role":"user","content":prompt}],
-                  "max_tokens": 2000, "temperature": 0.1},
-            timeout=30
+        # Utiliser le système de fallback automatique
+        import sys as _sys
+        _sys.path.insert(0, os.path.dirname(__file__))
+        from llm_fallback import groq_call_with_fallback
+
+        fallback_result = groq_call_with_fallback(
+            messages     = [{"role":"user","content":prompt}],
+            max_tokens   = 2000,
+            temperature  = 0.1,
+            spec_content = corrected_yaml,
+            preferred_model = model
         )
 
-        if r.status_code != 200:
-            return {"error": f"Groq error: {r.status_code}"}
+        if fallback_result["error"]:
+            return {
+                "error"       : fallback_result["error"],
+                "attempts"    : fallback_result["attempts"],
+                "fallback_used": fallback_result["fallback"]
+            }
 
-        new_yaml = r.json()["choices"][0]["message"]["content"]
+        model    = fallback_result["model_used"]  # modèle réellement utilisé
+        new_yaml = fallback_result["content"]
+        print(f" [Recorrect] Modèle utilisé: {model} | Fallback: {fallback_result['fallback']} | Tentatives: {fallback_result['attempts']}")
 
         # Nettoyer le YAML
         if "```yaml" in new_yaml:
@@ -877,3 +910,30 @@ async def download_pdf_report(audit_id: int):
 
     except Exception as e:
         return {"error": str(e)}
+
+
+@router.get("/llm/fallback-status", summary="Statut du système de fallback LLM")
+async def get_fallback_status():
+    """Retourne le statut de disponibilité de chaque modèle."""
+    try:
+        from llm_fallback import get_fallback_status
+        return get_fallback_status()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.post("/llm/test-fallback", summary="Tester le fallback LLM")
+async def test_fallback():
+    """Lance un test rapide du système de fallback."""
+    from llm_fallback import groq_call_with_fallback
+    result = groq_call_with_fallback(
+        messages=[{"role":"user","content":"Réponds juste: OK"}],
+        max_tokens=10
+    )
+    return {
+        "model_used"  : result["model_used"],
+        "fallback_used": result["fallback"],
+        "attempts"    : result["attempts"],
+        "success"     : not bool(result["error"]),
+        "error"       : result["error"]
+    }
